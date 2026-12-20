@@ -19,7 +19,11 @@ Operational dispatch and emergency decision-making are outside this version's sc
 
 ## System architecture
 
-The high-level system flow is documented in [Eco-Ops system architecture](docs/eco-ops-system-architecture.excalidraw). Open the file in [Excalidraw](https://excalidraw.com) to inspect or edit the diagram.
+The high-level system flow is documented in [Eco-Ops system architecture](docs/eco-ops-system-architecture.excalidraw). The rendered view is included below; open the source file in [Excalidraw](https://excalidraw.com) to inspect or edit it.
+
+<p align="center">
+  <img src="docs/eco-ops-system-architecture.svg" alt="Eco-Ops high-level AI system architecture" width="760" />
+</p>
 
 ```text
 Client: Next.js, React, Mapbox, Web Speech API
@@ -33,15 +37,18 @@ Chat: report intake, session identity, and event sequence
                          v
 LangGraph: impact -> clarification -> retrieval -> briefing
                          |
-             +-----------+-----------+
-             |                       |
-             v                       v
-LlamaIndex + Pinecone           LangSmith
-guide indexing and retrieval    traces, evaluations, and observability
+             +-----------+----------------+
+             |                            |
+             v                            v
+RAG: LlamaIndex + Pinecone          LangSmith
+metadata filters, ranking,          traces, evals, regression signals
+and citation binding
              |
              v
-Published local reporting guides
+Published reporting guides
 ```
+
+The architecture also leaves an MCP/tool-adapter boundary around backend capabilities such as guide ingestion, retrieval inspection, and evaluation runs. The runtime remains centered on typed application APIs and can expose those capabilities through MCP without changing the report or event contracts.
 
 ## Stack
 
@@ -52,7 +59,37 @@ Published local reporting guides
 - LlamaIndex for section-aware guide chunking and metadata preparation
 - Pinecone for jurisdiction- and effective-date-filtered guide retrieval
 - LangSmith for traces, evaluation runs, and debugging across the workflow
+- MCP-compatible tool adapters for guide ingestion, retrieval inspection, and benchmark execution
 - GreenPT, Groq, and Fish Audio integrations for model and speech services
+
+## AI engineering details
+
+### Stateful orchestration
+
+LangGraph carries one typed report state through the workflow. The state preserves the original report, event time, location status, confirmed jurisdiction, observations, retrieved passages, citation IDs, action guidance, and final briefing. Each stage emits a structured update instead of exposing hidden chain-of-thought.
+
+### Retrieval-augmented generation
+
+Eco-Ops treats retrieval as a constrained evidence step rather than a broad semantic search:
+
+1. The impact stage extracts observable facts and location candidates.
+2. Retrieval waits until jurisdiction is confirmed.
+3. Guide sections are indexed with jurisdiction, guide ID, edition, effective interval, section anchor, and source URL metadata.
+4. Pinecone retrieval applies jurisdiction and event-date filters before ranking passages.
+5. Lexical and dense retrieval can be compared under the same metadata filters, with hybrid ranking available as the next retrieval strategy.
+6. Retrieved passages remain attached to citation IDs and section anchors so briefing claims can link back to the published source.
+
+This design prevents a semantically similar passage from the wrong region or guide edition from entering the briefing.
+
+### Evaluation and observability
+
+The benchmark records the input report, expected jurisdiction, expected source, returned sources, clarification decision, unsupported claims, and an outcome explanation for every case. Evaluation metrics separate source accuracy on answerable cases from clarification accuracy on ambiguous cases.
+
+LangSmith is the observability layer for tracing stage transitions, retrieval inputs, filtered candidates, selected citations, model outputs, latency, and token usage. Evaluation datasets can then be used to catch regressions in routing, citation correctness, unsupported claims, and retrieval strategy before a change is shipped.
+
+### MCP integration boundary
+
+MCP is treated as a tool boundary rather than as the workflow itself. Candidate tools include guide-corpus ingestion, metadata inspection, retrieval replay, benchmark execution, and LangSmith run analysis. Keeping those tools outside the core report state preserves a small, testable application contract while allowing external agents or developer tools to inspect the system safely.
 
 ## Run locally
 
@@ -117,15 +154,6 @@ Outputs:
 - `benchmarks/results/eco-ops-benchmark-results.xlsx`
 
 The workbook contains Overview, Cases, Guide Index, and Methodology tabs. It explains why cases succeeded, what evidence supported them, and where guidance was intentionally unavailable.
-
-## Resume evidence
-
-- Streamed voice and text environmental reports through a typed LangGraph workflow to a React incident map.
-- Indexed reporting guides with section-aware metadata and filtered retrieval by confirmed jurisdiction and event date.
-- Linked guidance claims to published source sections and paused for clarification when locations were ambiguous.
-- Evaluated 60 reports for source accuracy, clarification accuracy, and unsupported claims with saved per-report outputs.
-
-The original hackathon award remains attributable to the original Eco-Ops submission. Evaluation results in this repository document the extension.
 
 ## Next engineering steps
 

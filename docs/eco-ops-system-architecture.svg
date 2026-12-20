@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1180" viewBox="0 0 900 1180" role="img" aria-labelledby="title desc">
+  <title id="title">Eco-Ops high-level AI system architecture</title>
+  <desc id="desc">A vertical tree showing the client, backend, chat session, LangGraph orchestration, RAG retrieval through LlamaIndex and Pinecone, LangSmith observability, MCP tool adapters, published guides, and the cited briefing and map.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#64748b"/></marker>
+    <style>
+      .label { font-family: Arial, sans-serif; fill: #0f172a; text-anchor: middle; }
+      .title { font-size: 22px; font-weight: 700; letter-spacing: 1px; }
+      .detail { font-size: 14px; fill: #334155; }
+      .box { stroke-width: 2; rx: 16; }
+      .arrow { fill: none; stroke: #64748b; stroke-width: 2.5; marker-end: url(#arrow); }
+      .side-arrow { fill: none; stroke-width: 2.5; stroke-dasharray: 8 8; marker-end: url(#arrow); }
+    </style>
+  </defs>
+  <rect width="900" height="1180" fill="#ffffff"/>
+  <text x="450" y="34" class="label detail">ECO-OPS AI SYSTEM ARCHITECTURE</text>
+
+  <rect x="250" y="60" width="400" height="82" class="box" fill="#dbeafe" stroke="#2563eb"/>
+  <text x="450" y="92" class="label title">CLIENT</text><text x="450" y="119" class="label detail">Next.js · React · Mapbox · voice transcript</text>
+  <path d="M450 142 L450 188" class="arrow"/>
+
+  <rect x="250" y="188" width="400" height="82" class="box" fill="#ccfbf1" stroke="#0f766e"/>
+  <text x="450" y="220" class="label title">BACKEND</text><text x="450" y="247" class="label detail">API routes · NDJSON streaming · report identity</text>
+  <path d="M450 270 L450 316" class="arrow"/>
+
+  <rect x="250" y="316" width="400" height="82" class="box" fill="#ede9fe" stroke="#7c3aed"/>
+  <text x="450" y="348" class="label title">CHAT SESSION</text><text x="450" y="375" class="label detail">Original text · event time · jurisdiction choice</text>
+  <path d="M450 398 L450 444" class="arrow"/>
+
+  <rect x="250" y="444" width="400" height="94" class="box" fill="#ffedd5" stroke="#c2410c"/>
+  <text x="450" y="478" class="label title">LANGGRAPH</text><text x="450" y="504" class="label detail">Impact · clarification · retrieval · briefing</text><text x="450" y="525" class="label detail">Typed shared state and stage-level events</text>
+
+  <rect x="40" y="630" width="330" height="108" class="box" fill="#cffafe" stroke="#0891b2"/>
+  <text x="205" y="664" class="label title">RAG RETRIEVAL</text><text x="205" y="690" class="label detail">LlamaIndex section chunks</text><text x="205" y="712" class="label detail">Pinecone metadata filters</text><text x="205" y="734" class="label detail">Lexical + dense + hybrid ranking</text>
+  <path d="M335 538 C300 570 245 595 205 630" class="side-arrow" stroke="#0891b2"/>
+
+  <rect x="530" y="630" width="330" height="108" class="box" fill="#fce7f3" stroke="#be185d"/>
+  <text x="695" y="664" class="label title">LANGSMITH</text><text x="695" y="690" class="label detail">Traces and stage transitions</text><text x="695" y="712" class="label detail">Evaluation datasets and regressions</text><text x="695" y="734" class="label detail">Latency and token usage</text>
+  <path d="M565 538 C600 570 655 595 695 630" class="side-arrow" stroke="#be185d"/>
+
+  <rect x="40" y="800" width="330" height="108" class="box" fill="#fef3c7" stroke="#d97706"/>
+  <text x="205" y="834" class="label title">MCP TOOL BOUNDARY</text><text x="205" y="860" class="label detail">Guide ingestion and inspection</text><text x="205" y="882" class="label detail">Retrieval replay and eval runner</text><text x="205" y="904" class="label detail">External agent-safe tool access</text>
+  <path d="M205 738 L205 800" class="side-arrow" stroke="#d97706"/>
+
+  <rect x="285" y="800" width="330" height="108" class="box" fill="#dcfce7" stroke="#15803d"/>
+  <text x="450" y="834" class="label title">GUIDE CORPUS</text><text x="450" y="860" class="label detail">Jurisdiction · edition · effective interval</text><text x="450" y="882" class="label detail">Section anchors · source URLs · passages</text><text x="450" y="904" class="label detail">Published reporting guidance</text>
+  <path d="M260 738 C300 765 375 780 450 800" class="side-arrow" stroke="#15803d"/>
+
+  <rect x="650" y="800" width="210" height="108" class="box" fill="#f1f5f9" stroke="#64748b"/>
+  <text x="755" y="834" class="label title">EVAL OUTPUTS</text><text x="755" y="860" class="label detail">Inputs and returns</text><text x="755" y="882" class="label detail">Source accuracy</text><text x="755" y="904" class="label detail">Unsupported claims</text>
+  <path d="M695 738 L755 800" class="side-arrow" stroke="#64748b"/>
+
+  <path d="M450 538 L450 960" class="arrow"/>
+  <path d="M450 908 L450 960" class="arrow"/>
+  <rect x="250" y="960" width="400" height="94" class="box" fill="#dbeafe" stroke="#1d4ed8"/>
+  <text x="450" y="994" class="label title">CITED BRIEFING + MAP</text><text x="450" y="1021" class="label detail">Observations · confirmed jurisdiction · source links</text><text x="450" y="1042" class="label detail">Replayable report state and visible evidence</text>
+  <text x="450" y="1120" class="label detail">Evidence is filtered before it is presented.</text>
+</svg>
