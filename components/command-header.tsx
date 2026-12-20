@@ -136,7 +136,7 @@ export function CommandHeader({ threatLevel, dispatchArmed, onDispatch, useGreen
           </div>
         </div>
 
-        {/* Dispatch Button */}
+        {/* Non-operational briefing control */}
         <AnimatePresence>
           <motion.button
             onClick={onDispatch}
@@ -153,7 +153,7 @@ export function CommandHeader({ threatLevel, dispatchArmed, onDispatch, useGreen
             transition={dispatchArmed ? { duration: 1.5, repeat: Infinity } : undefined}
           >
             <Zap size={14} className={dispatchArmed ? "text-eco-green" : "text-eco-text-dim/40"} />
-            Dispatch Response Unit
+            Review Guidance Briefing
             {dispatchArmed && (
               <motion.div
                 className="absolute inset-0 rounded-sm border border-eco-green/30"

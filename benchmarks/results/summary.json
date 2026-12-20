@@ -1,0 +1,32 @@
+{
+  "generatedAt": "2026-12-20T06:50:03.955Z",
+  "mode": "local-mock-retrieval",
+  "sampleCounts": {
+    "total": 60,
+    "answerable": 50,
+    "ambiguous": 5,
+    "changedGuide": 20,
+    "missingGuidance": 5
+  },
+  "keywordSourceAccuracy": 1,
+  "vectorSourceAccuracy": 1,
+  "clarificationAccuracy": 1,
+  "unsupportedClaims": 0,
+  "indexedGuides": [
+    {
+      "id": "nyc-illegal-dumping-2024-s4",
+      "jurisdiction": "nyc",
+      "edition": "2024.1"
+    },
+    {
+      "id": "nyc-illegal-dumping-2022-s3",
+      "jurisdiction": "nyc",
+      "edition": "2022.1"
+    },
+    {
+      "id": "albany-bulk-waste-2024-s2",
+      "jurisdiction": "albany",
+      "edition": "2024.1"
+    }
+  ]
+}

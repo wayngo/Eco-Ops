@@ -14,6 +14,7 @@ interface ChatMessage {
     level: number
     label: string
   }
+  citations?: Array<{ citationId: string; sectionTitle: string; edition: string; sourceUrl: string; sectionAnchor?: string }>
 }
 
 function AudioWaveform() {
@@ -100,22 +101,27 @@ function getSeverityLabel(level: number): string {
 }
 
 interface TerminalDockProps {
-  onSeverityResult?: (data: { severity: number; final_report?: string; action_plan?: string[]; hazard_data?: { type: string; location: string } }) => void
+  onSeverityResult?: (data: { reportId?: string; severity: number; final_report?: string; action_plan?: string[]; hazard_data?: { type: string; location: string }; confirmedJurisdiction?: { label: string; latitude: number; longitude: number }; citations?: any[]; observations?: string[] }) => void
   onAgentStep?: (step: string, payload?: any) => void
   onReset?: () => void
   onProvider?: (provider: string) => void
+  onCandidates?: (candidates: Array<{ id: string; label: string; latitude: number; longitude: number }>) => void
 }
 
-export function TerminalDock({ onSeverityResult, onAgentStep, onReset, onProvider }: TerminalDockProps) {
+export function TerminalDock({ onSeverityResult, onAgentStep, onReset, onProvider, onCandidates }: TerminalDockProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [inputValue, setInputValue] = useState("")
   const [isListening, setIsListening] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
+  const [candidates, setCandidates] = useState<Array<{ id: string; label: string; latitude: number; longitude: number }>>([])
   const scrollRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const recognitionRef = useRef<SpeechRecognition | null>(null)
   const messageIdRef = useRef(1)
   const finalTranscriptRef = useRef("")
+  const reportIdRef = useRef<string | null>(null)
+  const reportTextRef = useRef("")
+  const reportTimeRef = useRef<string | null>(null)
 
   const MIN_INPUT_ROWS = 1
   const MAX_INPUT_ROWS = 6
@@ -205,19 +211,20 @@ export function TerminalDock({ onSeverityResult, onAgentStep, onReset, onProvide
     }
   }, [isListening, inputValue])
 
-  const sendMessage = useCallback(async (text: string) => {
+  const sendMessage = useCallback(async (text: string, options?: { resume?: boolean; candidate?: any }) => {
     if (!text.trim() || isProcessing) return
 
-    // Reset agent outputs for new analysis
-    onReset?.()
-
-    const userMessage: ChatMessage = {
-      id: messageIdRef.current++,
-      role: "user",
-      text: text.trim(),
+    if (!options?.resume) {
+      onReset?.()
+      reportIdRef.current = `ECO-${Date.now().toString(36).toUpperCase()}`
+      reportTextRef.current = text.trim()
+      reportTimeRef.current = new Date().toISOString()
     }
 
-    setMessages((prev) => [...prev, userMessage])
+    if (!options?.resume) {
+      const userMessage: ChatMessage = { id: messageIdRef.current++, role: "user", text: text.trim() }
+      setMessages((prev) => [...prev, userMessage])
+    }
     setInputValue("")
     setIsProcessing(true)
 
@@ -237,7 +244,12 @@ export function TerminalDock({ onSeverityResult, onAgentStep, onReset, onProvide
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ message: text.trim() }),
+        body: JSON.stringify({
+          message: reportTextRef.current || text.trim(),
+          reportId: reportIdRef.current,
+          eventTime: reportTimeRef.current,
+          selectedCandidate: options?.candidate,
+        }),
       })
 
       if (!response.ok) {
@@ -269,10 +281,11 @@ export function TerminalDock({ onSeverityResult, onAgentStep, onReset, onProvide
           try {
             const event = JSON.parse(line)
             
-            if (event.step === "end") {
+            if (event.stage === "end") {
               finalPayload = event.payload
-            } else if (event.step === "clarification" && event.payload?.question) {
+            } else if (event.stage === "clarification" && event.payload?.question) {
               clarificationQuestion = event.payload.question
+              setCandidates(event.payload.candidates || [])
               // Show the follow-up question immediately
               setMessages((prev) =>
                 prev.map((msg) =>
@@ -287,8 +300,8 @@ export function TerminalDock({ onSeverityResult, onAgentStep, onReset, onProvide
               )
               // Speak the clarification question out loud
               void speakText(event.payload.question, { rate: 0.95, pitch: 1.0 })
-            } else if (event.step && event.step !== "error" && event.step !== "clarification") {
-              onAgentStep?.(event.step, event.payload)
+            } else if (event.stage && event.stage !== "error" && event.stage !== "clarification") {
+              onAgentStep?.(event.stage, event.payload)
             }
           } catch (e) {
             console.error("Failed to parse event:", e, line)
@@ -317,24 +330,29 @@ export function TerminalDock({ onSeverityResult, onAgentStep, onReset, onProvide
                         label: getSeverityLabel(finalPayload.severity),
                       }
                     : undefined,
+                  citations: finalPayload?.citations,
                 }
               : msg
           )
         )
 
-        // Call severity result callback
-        if (finalPayload.severity) {
+        if (finalPayload?.severity) {
           onSeverityResult?.({
+            reportId: finalPayload.reportId,
             severity: finalPayload.severity,
             final_report: finalPayload.final_report,
             action_plan: finalPayload.action_plan,
             hazard_data: finalPayload.hazard_data,
+            confirmedJurisdiction: finalPayload.confirmedJurisdiction,
+            citations: finalPayload.citations,
+            observations: finalPayload.observations,
           })
         }
         // Sponsor track: notify when analysis used GreenPT
-        if (finalPayload.provider) {
+        if (finalPayload?.provider) {
           onProvider?.(finalPayload.provider)
         }
+        setCandidates([])
       } else {
         // Remove placeholder if no final payload
         setMessages((prev) => prev.filter((msg) => msg.id !== aiMessageId))
@@ -355,7 +373,7 @@ export function TerminalDock({ onSeverityResult, onAgentStep, onReset, onProvide
     } finally {
       setIsProcessing(false)
     }
-  }, [isProcessing, onSeverityResult, onAgentStep, onReset, onProvider])
+  }, [isProcessing, onSeverityResult, onAgentStep, onReset, onProvider, onCandidates])
 
   const handleSend = useCallback(() => {
     if (inputValue.trim()) {
@@ -436,10 +454,38 @@ export function TerminalDock({ onSeverityResult, onAgentStep, onReset, onProvide
                   label={msg.severityWidget.label}
                 />
               )}
+              {msg.citations && msg.citations.length > 0 && (
+                <div className="mt-2 pt-2 border-t border-eco-green/20 space-y-1">
+                  <span className="text-[8px] uppercase tracking-widest text-eco-green/70">Published guidance</span>
+                  {msg.citations.map((citation) => (
+                    <a key={citation.citationId} href={`${citation.sourceUrl}${citation.sectionAnchor || ""}`} target="_blank" rel="noreferrer" className="block text-[9px] text-eco-blue hover:underline">
+                      {citation.sectionTitle} · edition {citation.edition}
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
           </motion.div>
         ))}
       </div>
+
+      {candidates.length > 0 && (
+        <div className="mx-3 mt-2 p-3 border border-eco-amber/40 bg-eco-amber/5 rounded-sm">
+          <p className="text-[9px] font-mono uppercase tracking-wider text-eco-amber mb-2">Location clarification required</p>
+          <div className="flex flex-wrap gap-2">
+            {candidates.map((candidate) => (
+              <button
+                key={candidate.id}
+                disabled={isProcessing}
+                onClick={() => sendMessage(reportTextRef.current, { resume: true, candidate })}
+                className="px-2.5 py-1.5 text-[10px] font-mono text-eco-amber border border-eco-amber/40 rounded-sm hover:bg-eco-amber/10 disabled:opacity-50"
+              >
+                Confirm {candidate.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Input Row */}
       <div className="flex items-end gap-3 p-3 mx-2 mb-2 mt-2 min-w-0">

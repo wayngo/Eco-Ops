@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
-import { CheckCircle2, Circle, Loader2, ShieldAlert, ListChecks, FileText } from "lucide-react"
+import { CheckCircle2, Circle, Loader2, ShieldAlert, ListChecks, FileText, BookOpen } from "lucide-react"
 
 interface AgentOutput {
   impact?: {
@@ -24,6 +24,9 @@ interface AgentOutput {
   action_plan?: string[]
   greenpt_score?: number
   final_report?: string
+  retrieval?: {
+    citation?: { sectionTitle?: string; edition?: string; sourceUrl?: string; jurisdiction?: string }
+  }
 }
 
 interface ReasoningLogsProps {
@@ -34,7 +37,8 @@ interface ReasoningLogsProps {
 
 const agentSteps = [
   { id: "impact", label: "Impact Agent", description: "Analyzing severity and population affected", icon: ShieldAlert },
-  { id: "action", label: "Action Agent", description: "Generating response checklist and GreenPT score", icon: ListChecks },
+  { id: "action", label: "Reporting Guidance Agent", description: "Generating non-operational reporting steps", icon: ListChecks },
+  { id: "retrieval", label: "Evidence Retrieval", description: "Filtering guide passages by jurisdiction and event date", icon: BookOpen },
   { id: "briefing", label: "Briefing Agent", description: "Compiling final operational report", icon: FileText },
 ]
 
@@ -218,6 +222,14 @@ export function ReasoningLogs({ completedSteps = new Set(), currentStep = null, 
                       <div className="text-eco-text leading-relaxed whitespace-pre-wrap overflow-y-auto max-h-[400px] hide-scrollbar">
                         {output.final_report}
                       </div>
+                    </div>
+                  )}
+
+                  {step.id === "retrieval" && output && output.citation && (
+                    <div className="text-[9px] font-mono leading-relaxed">
+                      <div className="text-eco-green font-bold">{output.citation.sectionTitle}</div>
+                      <div className="text-eco-text-dim">Edition {output.citation.edition} · {output.citation.jurisdiction}</div>
+                      {output.citation.sourceUrl && <a className="text-eco-blue hover:underline break-all" href={output.citation.sourceUrl} target="_blank" rel="noreferrer">Open published source</a>}
                     </div>
                   )}
                 </motion.div>

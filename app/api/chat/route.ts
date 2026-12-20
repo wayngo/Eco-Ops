@@ -1,123 +1,79 @@
 import { NextRequest } from "next/server"
 import { HumanMessage } from "@langchain/core/messages"
 import { graph } from "@/lib/agents/graph"
-import { GraphState } from "@/lib/agents/state"
 import { isUsingGreenPT } from "@/lib/agents/llm"
+import { buildReport, resolveCandidates } from "@/lib/guidance/local-workflow"
+import type { JurisdictionCandidate } from "@/lib/guidance/types"
 
 export const runtime = "nodejs"
-export const maxDuration = 60 // 60 seconds max for streaming
+export const maxDuration = 60
+
+type ChatRequest = {
+  reportId?: string
+  eventTime?: string
+  message?: string
+  confirmedJurisdiction?: string
+  selectedCandidate?: JurisdictionCandidate
+}
+
+function streamEvent(reportId: string, sequence: number, stage: string, status: string, payload: Record<string, unknown>) {
+  return { reportId, stage, sequence, status, payload }
+}
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json()
-    const { message } = body
+    const body = (await req.json()) as ChatRequest
+    const message = body.message?.trim()
+    const reportId = body.reportId || `ECO-${Date.now().toString(36).toUpperCase()}`
+    const eventTime = body.eventTime || new Date().toISOString()
+    if (!message) return Response.json({ error: "Message is required" }, { status: 400 })
 
-    if (!message || typeof message !== "string") {
-      return new Response(JSON.stringify({ error: "Message is required" }), {
-        status: 400,
-        headers: { "Content-Type": "application/json" },
-      })
-    }
-
-    // Initialize state with user message
-    const initialState: GraphState = {
-      messages: [new HumanMessage(message)],
-      reasoning_log: [],
-    }
-
-    // Create a readable stream for NDJSON
     const encoder = new TextEncoder()
     const stream = new ReadableStream({
       async start(controller) {
+        let sequence = 0
+        const send = (stage: string, status: string, payload: Record<string, unknown>) => {
+          controller.enqueue(encoder.encode(JSON.stringify(streamEvent(reportId, ++sequence, stage, status, payload)) + "\n"))
+        }
         try {
-          let currentState: any = { ...initialState }
+          send("impact", "running", { originalText: message, eventTime, mode: "local-mock" })
+          const candidates = resolveCandidates(message)
+          const selected = body.selectedCandidate || candidates.find((candidate) => candidate.id === body.confirmedJurisdiction)
 
-          // Stream graph execution with updates mode
-          // Note: graph.stream() returns a Promise that resolves to an async iterable
-          for await (const chunk of await graph.stream(initialState, {
-            streamMode: "updates",
-          })) {
-            // Each chunk contains updates from nodes: { node_name: partial_state_update }
-            const nodeNames = Object.keys(chunk)
-            
-            for (const nodeName of nodeNames) {
-              const nodeUpdate = chunk[nodeName]
-              
-              // Merge the update into current state
-              currentState = { ...currentState, ...nodeUpdate }
-              
-              // Prepare payload based on node type
-              let payload: any = {}
-              if (nodeName === "clarification") {
-                payload = { question: nodeUpdate.clarification_question }
-              } else if (nodeName === "impact") {
-                payload = {
-                  severity: nodeUpdate.severity,
-                  population_affected: nodeUpdate.population_affected,
-                  hazard_data: nodeUpdate.hazard_data,
-                }
-              } else if (nodeName === "action") {
-                payload = {
-                  action_plan: nodeUpdate.action_plan,
-                  greenpt_score: nodeUpdate.greenpt_score,
-                }
-              } else if (nodeName === "briefing") {
-                payload = {
-                  final_report: nodeUpdate.final_report,
-                }
-              }
-              
-              // Send step completion event with agent output
-              const stepEvent = {
-                step: nodeName,
-                payload,
-              }
-              controller.enqueue(encoder.encode(JSON.stringify(stepEvent) + "\n"))
-            }
+          if (!selected && candidates.length > 1) {
+            send("clarification", "paused", { question: "Which city should Eco-Ops use for this report? Guidance will not be retrieved until you choose a jurisdiction.", candidates, locationStatus: "ambiguous" })
+            controller.close()
+            return
+          }
+          const candidate = selected || candidates[0]
+          if (!candidate) {
+            send("clarification", "paused", { question: "Which city or jurisdiction is this report in? Eco-Ops needs it to filter local guidance.", candidates: [], locationStatus: "unresolved" })
+            controller.close()
+            return
           }
 
-          // Use accumulated state as final state
-          const finalState = currentState
-
-          // Send final payload (include provider for sponsor track badge)
-          const finalEvent = {
-            step: "end",
-            payload: {
-              severity: finalState.severity,
-              action_plan: finalState.action_plan,
-              final_report: finalState.final_report,
-              greenpt_score: finalState.greenpt_score,
-              hazard_data: finalState.hazard_data,
-              population_affected: finalState.population_affected,
-              ...(isUsingGreenPT() ? { provider: "greenpt" as const } : {}),
-            },
+          const report = buildReport({ reportId, eventTime, originalText: message, jurisdiction: candidate.id, candidate })
+          const hasRemoteModel = Boolean(process.env.GREENPT_API_KEY || process.env.GROQ_API_KEY)
+          if (hasRemoteModel) {
+            const remoteState = await graph.invoke({ messages: [new HumanMessage(`${message}\nConfirmed jurisdiction: ${candidate.label}`)], reasoning_log: [] })
+            if (remoteState.final_report) report.finalReport = `${remoteState.final_report}\n\nVerified local guidance:\n${report.citations.map((citation) => `[${citation.sectionTitle}] ${citation.passage}`).join("\n") || "No matching passage in the local index."}`
           }
-          controller.enqueue(encoder.encode(JSON.stringify(finalEvent) + "\n"))
+          send("impact", "complete", { severity: report.severity, population_affected: report.populationAffected, hazard_data: report.hazardData, observations: report.observations, confirmedJurisdiction: candidate })
+          send("action", "complete", { action_plan: report.actionPlan, greenpt_score: 100, mode: "reporting-guidance" })
+          for (const citation of report.citations) send("retrieval", "complete", { citation })
+          send("briefing", "complete", { final_report: report.finalReport, citations: report.citations, unsupportedClaims: report.unsupportedClaims })
+          send("end", "complete", { ...report, confirmedJurisdiction: candidate, provider: hasRemoteModel ? (isUsingGreenPT() ? "greenpt" : "groq") : "local-mock" })
           controller.close()
         } catch (error) {
           console.error("Streaming error:", error)
-          const errorEvent = {
-            step: "error",
-            payload: { error: error instanceof Error ? error.message : "Unknown error" },
-          }
-          controller.enqueue(encoder.encode(JSON.stringify(errorEvent) + "\n"))
+          send("error", "failed", { error: error instanceof Error ? error.message : "Unknown error" })
           controller.close()
         }
       },
     })
-
-    return new Response(stream, {
-      headers: {
-        "Content-Type": "application/x-ndjson",
-        "Cache-Control": "no-cache",
-        Connection: "keep-alive",
-      },
-    })
+    return new Response(stream, { headers: { "Content-Type": "application/x-ndjson", "Cache-Control": "no-cache", Connection: "keep-alive" } })
   } catch (error) {
     console.error("API error:", error)
-    return new Response(JSON.stringify({ error: "Internal server error" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    })
+    return Response.json({ error: "Invalid request" }, { status: 400 })
   }
 }

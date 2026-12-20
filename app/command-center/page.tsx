@@ -22,6 +22,9 @@ interface AgentOutputs {
   briefing?: {
     final_report?: string
   }
+  retrieval?: {
+    citation?: { sectionTitle?: string; edition?: string; sourceUrl?: string }
+  }
 }
 
 function formatTime() {
@@ -39,14 +42,19 @@ export default function EcoOpsCommandCenter() {
   const [mapCenter, setMapCenter] = useState<{ latitude: number; longitude: number } | null>(null)
   const [useGreenPT, setUseGreenPT] = useState(false)
   const incidentIdRef = useRef(1)
+  const seenReportsRef = useRef(new Set<string>())
 
   const handleSeverityResult = useCallback(
     (data: {
       severity: number
+      reportId?: string
       final_report?: string
       action_plan?: string[]
       hazard_data?: { type: string; location: string }
+      confirmedJurisdiction?: { label: string; latitude: number; longitude: number }
     }) => {
+      if (data.reportId && seenReportsRef.current.has(data.reportId)) return
+      if (data.reportId) seenReportsRef.current.add(data.reportId)
       setThreatLevel(data.severity)
       setDispatchArmed(true)
       const id = `INC-${String(incidentIdRef.current++).padStart(4, "0")}`
@@ -63,9 +71,14 @@ export default function EcoOpsCommandCenter() {
           message,
           icon: iconFromHazardType(data.hazard_data?.type ?? ""),
           dispatched: false,
+          latitude: data.confirmedJurisdiction?.latitude,
+          longitude: data.confirmedJurisdiction?.longitude,
         },
         ...prev,
       ])
+      if (data.confirmedJurisdiction) {
+        setMapCenter({ latitude: data.confirmedJurisdiction.latitude, longitude: data.confirmedJurisdiction.longitude })
+      }
 
       // If we have a location string, geocode and attach coordinates to the incident + center map
       const token = process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN
@@ -121,6 +134,7 @@ export default function EcoOpsCommandCenter() {
     setDispatchArmed(false)
     setMapCenter(null)
     setUseGreenPT(false)
+      seenReportsRef.current.clear()
   }, [])
 
   const handleDispatch = useCallback(() => {
@@ -141,14 +155,8 @@ export default function EcoOpsCommandCenter() {
         }
       }
       
-      const dispatchMessage = `Dispatching response unit to ${location}`
-      void speakText(dispatchMessage, { rate: 0.9, pitch: 1.0 })
-      
-      setIncidents((prev) =>
-        prev.length > 0
-          ? prev.map((inc, i) => (i === 0 ? { ...inc, dispatched: true } : inc))
-          : prev
-      )
+      const briefingMessage = `Guidance briefing ready for ${location}`
+      void speakText(briefingMessage, { rate: 0.9, pitch: 1.0 })
     }
   }, [dispatchArmed, incidents])
 
